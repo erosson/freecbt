@@ -66,11 +66,26 @@ function walkReverse<T extends object>(obj: T): T {
 
 export function defaultLocale(): LocaleTag {
   // use one of the user's preferred locale by default
-  for (const loc of Localization.getLocales()) {
-    // parsing fails if the user prefers a language we don't have a translation for
-    const res = LocaleTag.safeParse(loc.languageTag);
-    if (res.success) {
-      return res.data;
+  return matchLocale(Localization.getLocales().map((loc) => loc.languageTag));
+}
+
+/**
+ * Pick the best translation for the user's preferred locales, in order.
+ *
+ * Exact matches win, but devices usually report a regional tag like "es-AR",
+ * "es-419" or "fr-CA" while we only have "es" or "fr". So for each preferred
+ * locale, drop subtags from the end until one matches: "zh-Hans-CN" tries
+ * "zh-Hans-CN", then "zh-Hans", then "zh".
+ */
+export function matchLocale(languageTags: readonly string[]): LocaleTag {
+  for (const tag of languageTags) {
+    const parts = tag.split("-");
+    for (let n = parts.length; n > 0; n--) {
+      // parsing fails if the user prefers a language we don't have a translation for
+      const res = LocaleTag.safeParse(parts.slice(0, n).join("-"));
+      if (res.success && res.data !== "_test") {
+        return res.data;
+      }
     }
   }
   // if the user prefers none of our translated languages, give up and default to english
